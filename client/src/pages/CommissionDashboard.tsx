@@ -102,6 +102,14 @@ const REPS: RepConfig[] = [
     startLabel: "Oct 2026",
   },
   {
+    name: "Brennen Shelley",
+    startDate: new Date(2026, 7, 17), // Aug 17, 2026 — Commercial Sales Executive
+    // Flat 10% (no 12.5% tier). No base mo 1–6; $12,500 in mo 7; $25,000 mo 8+
+    getCommBase: (m) => (m <= 6 ? 0 : m === 7 ? 12500 : 25000),
+    getGuarantee: () => 0,
+    startLabel: "Aug 2026",
+  },
+  {
     name: "Kim Leal",
     startDate: new Date(2026, 0, 1),
     // $12,500 commission base, standard $250 per closed resale
@@ -146,13 +154,16 @@ function getEmpMonth(rep: RepConfig, year: number, month: number) {
   return Math.max(1, (t.getFullYear()-s.getFullYear())*12 + (t.getMonth()-s.getMonth()) + 1);
 }
 
-function calcCommission(gross: number, resale: number, commBase: number, resaleDedAmt = 250) {
+// Reps paid a flat 10% with no 12.5% upper tier (Commercial)
+const FLAT_10_REPS = new Set(["Brennen Shelley"]);
+
+function calcCommission(gross: number, resale: number, commBase: number, resaleDedAmt = 250, repName = "") {
   const rd    = resale * resaleDedAmt;
   const after = Math.max(0, gross - rd);
   const comm  = Math.max(0, after - commBase);
   let commission = 0, t10 = 0, t125 = 0;
   if (comm > 0) {
-    if (after <= 200000) { t10 = comm; commission = t10 * 0.10; }
+    if (after <= 200000 || FLAT_10_REPS.has(repName)) { t10 = comm; commission = t10 * 0.10; }
     else { t10 = Math.max(0, 200000 - commBase); t125 = after - 200000; commission = t10*0.10 + t125*0.125; }
   }
   return { resaleDeduction: rd, afterDeduction: after, commissionable: comm, t10, t125, commission };
@@ -719,8 +730,8 @@ function RepRow({ rep, year, month, revenue, resale, totalClosed, escrowFees, ti
   const resaleDedAmt = getResaleDed(rep.name);
   const isHannah  = rep.name === "Hannah Pfleiger";
   const hannah    = isHannah ? calcHannahCommission(gross) : null;
-  const r         = isHannah ? { commission: hannah!.commission, resaleDeduction:0, afterDeduction:gross, commissionable:gross, t10:0, t125:0 } : calcCommission(gross, res, commBase, resaleDedAmt);
-  const hasTimeline = ["Carrie Shuler","Victoria Ming","Cristina Polanco","Lexi McMullin"].includes(rep.name);
+  const r         = isHannah ? { commission: hannah!.commission, resaleDeduction:0, afterDeduction:gross, commissionable:gross, t10:0, t125:0 } : calcCommission(gross, res, commBase, resaleDedAmt, rep.name);
+  const hasTimeline = ["Carrie Shuler","Victoria Ming","Cristina Polanco","Lexi McMullin","Brennen Shelley"].includes(rep.name);
 
   let baseLabel: string;
   let baseColor: string;
@@ -991,7 +1002,7 @@ function CalcTab({ savedEntries, onSaveMonth }: CalcTabProps) {
     const resaleDed = getResaleDed(rep.name);
     const commission = rep.name === "Hannah Pfleiger"
       ? calcHannahCommission(gross).commission
-      : calcCommission(gross, res, commBase, resaleDed).commission;
+      : calcCommission(gross, res, commBase, resaleDed, rep.name).commission;
     return { revenue: acc.revenue + gross, commission: acc.commission + commission };
   }, { revenue: 0, commission: 0 });
 
@@ -1016,7 +1027,7 @@ function CalcTab({ savedEntries, onSaveMonth }: CalcTabProps) {
       const resaleDed  = getResaleDed(rep.name);
       const commission = rep.name === "Hannah Pfleiger"
         ? calcHannahCommission(gross).commission
-        : calcCommission(gross, res, commBase, resaleDed).commission;
+        : calcCommission(gross, res, commBase, resaleDed, rep.name).commission;
       const captureRateVal = rep.name === "Hannah Pfleiger"
         ? (parseFloat(captureRateMap["Hannah Pfleiger"]) || null)
         : null;
@@ -1485,7 +1496,7 @@ function buildSeedEntries(): SavedEntry[] {
     const resaleDed = getResaleDed(d.repName);
     const commission = d.repName === "Hannah Pfleiger"
       ? calcHannahCommission(d.grossRevenue).commission
-      : calcCommission(d.grossRevenue, 0, commBase, resaleDed).commission;
+      : calcCommission(d.grossRevenue, 0, commBase, resaleDed, d.repName).commission;
     return { repName: d.repName, year: d.year, month: d.month, grossRevenue: d.grossRevenue,
              closedResale: 0, totalClosed: 0, commission, commBase, guarantee, empMonth, resaleDeductionAmt: resaleDed };
   });
